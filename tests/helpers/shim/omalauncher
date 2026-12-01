@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Test double: swallows launcher notifications (the real binary exists on phones).
+echo "omalauncher $*" >> "${GH_LOG:-/dev/null}"
+exit 0

@@ -1,0 +1,241 @@
+name: app-ci
+
+# Runs the app inside GitHub Actions instead of the (often ARM) machine that edits it:
+#   1. builds the APK
+#   2. serves the web build, drives it in headless Chromium, saves a screenshot
+#   3. optionally boots an Android emulator, installs the APK, launches it, screenshots it
+#
+# Trigger from your machine with:  bash scripts/ci-run.sh <project> [--emulator]
+on:
+  workflow_dispatch:
+    inputs:
+      emulator:
+        description: "Boot an Android emulator, install the APK and launch it"
+        type: boolean
+        default: false
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_DIR: .
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install JS dependencies
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Build web assets
+        working-directory: ${{ env.APP_DIR }}
+        run: npm run build --if-present
+
+      - name: Add Android platform if missing
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Install the SDK platform Capacitor asks for
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          sdk=$(sed -n 's/.*compileSdkVersion *= *\([0-9]\+\).*/\1/p' android/variables.gradle | head -1)
+          sdk=${sdk:-36}
+          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          available=$("$SDKMANAGER" --list 2>/dev/null | grep -o 'platforms;android-[0-9.]*' | sort -u)
+          platform=""
+          for candidate in "platforms;android-$sdk" "platforms;android-$sdk.0"; do
+            if printf '%s\n' "$available" | grep -qx "$candidate"; then platform=$candidate; break; fi
+          done
+          [ -n "$platform" ] || { echo "No SDK platform for API $sdk"; exit 1; }
+          "$SDKMANAGER" --install "$platform" "build-tools;37.0.0" "platform-tools" > /dev/null
+
+      - name: Assemble debug APK
+        working-directory: ${{ env.APP_DIR }}/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: app-debug-apk
+          path: ${{ env.APP_DIR }}/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_DIR: .
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Install JS dependencies
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Build web assets
+        working-directory: ${{ env.APP_DIR }}
+        run: npm run build --if-present
+
+      - name: Install Playwright
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Serve the build
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          WEB_DIR=$(node -e 'try{console.log(require("./capacitor.config.json").webDir)}catch(e){}' 2>/dev/null || true)
+          if [ -z "$WEB_DIR" ]; then
+            for d in dist build out www public; do [ -d "$d" ] && WEB_DIR=$d && break; done
+          fi
+          [ -n "$WEB_DIR" ] || { echo "No web build directory found"; exit 1; }
+          echo "Serving $WEB_DIR"
+          cd "$WEB_DIR"
+          python3 -m http.server 4173 --bind 127.0.0.1 &
+          sleep 2
+
+      # The runner is written here (not committed) so it always matches this workflow.
+      - name: Write smoke runner
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          cat > .ci-smoke.mjs <<'SMOKE'
+          import { chromium } from 'playwright'
+          import { existsSync } from 'node:fs'
+          import { mkdir, writeFile } from 'node:fs/promises'
+          import { pathToFileURL } from 'node:url'
+          import path from 'node:path'
+
+          const url = process.env.APP_URL || 'http://127.0.0.1:4173/'
+          const outDir = 'artifacts'
+          await mkdir(outDir, { recursive: true })
+
+          const browser = await chromium.launch({ args: ['--no-sandbox'] })
+          const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
+          const page = await context.newPage()
+
+          const pageErrors = []
+          const consoleErrors = []
+          page.on('pageerror', (e) => pageErrors.push(String(e)))
+          page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()) })
+
+          const started = Date.now()
+          await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+          await page.waitForTimeout(1500)
+
+          const text = (await page.locator('body').innerText()).trim()
+          if (!text) throw new Error('the app rendered an empty page (blank screen)')
+          if (process.env.SMOKE_SELECTOR) await page.waitForSelector(process.env.SMOKE_SELECTOR, { timeout: 15000 })
+
+          const hook = path.resolve('tests/app-smoke.mjs')
+          if (existsSync(hook)) {
+            const mod = await import(pathToFileURL(hook).href)
+            if (typeof mod.default === 'function') await mod.default(page)
+          }
+
+          await page.screenshot({ path: outDir + '/web.png', fullPage: true })
+
+          const report = {
+            url,
+            ok: pageErrors.length === 0,
+            pageErrors,
+            consoleErrors,
+            durationMs: Date.now() - started,
+            textPreview: text.slice(0, 300),
+          }
+          await writeFile(outDir + '/web-report.json', JSON.stringify(report, null, 2))
+          await browser.close()
+
+          if (pageErrors.length) {
+            console.error('page errors:\n' + pageErrors.join('\n'))
+            process.exit(1)
+          }
+          if (consoleErrors.length) console.warn('console errors (not fatal):\n' + consoleErrors.join('\n'))
+          console.log('smoke ok in ' + report.durationMs + 'ms: ' + report.textPreview.replace(/\s+/g, ' '))
+          SMOKE
+
+      - name: Run smoke test
+        working-directory: ${{ env.APP_DIR }}
+        run: node .ci-smoke.mjs
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: web-smoke
+          path: |
+            ${{ env.APP_DIR }}/artifacts/web.png
+            ${{ env.APP_DIR }}/artifacts/web-report.json
+          if-no-files-found: warn
+
+  emulator:
+    needs: apk
+    if: ${{ inputs.emulator }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      APP_DIR: .
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: app-debug-apk
+          path: apk
+
+      - name: Boot emulator, install and launch the APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r apk/app-debug.apk
+            APP_ID=$(sed -n 's/.*applicationId "\(.*\)"/\1/p' "$APP_DIR/android/app/build.gradle" | head -1)
+            echo "launching $APP_ID"
+            adb shell am start -W -n "$APP_ID/.MainActivity"
+            sleep 12
+            mkdir -p emulator
+            adb exec-out screencap -p > emulator/emulator.png
+            adb shell pidof "$APP_ID" || { echo "app is not running"; adb logcat -d | tail -100; exit 1; }
+            adb logcat -d -s Capacitor:V CapacitorConsole:V > emulator/logcat.txt || true
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: emulator-screenshot
+          path: emulator/
+          if-no-files-found: warn

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Test double for the GitHub CLI. Behaviour is set through GH_* variables.
+echo "gh $*" >> "${GH_LOG:-/dev/null}"
+
+case "${1:-}" in
+  auth) exit "${GH_AUTH_STATUS:-0}" ;;
+  repo) echo "${GH_DEFAULT_BRANCH:-main}" ;;
+  workflow) exit 0 ;;
+  run)
+    case "${2:-}" in
+      list) echo "${GH_RUN_ID:-12345}" ;;
+      watch) exit "${GH_WATCH_STATUS:-0}" ;;
+      view) echo "fake failure log" ;;
+      download)
+        name=""
+        dir=""
+        shift 2
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --name) name="${2:-}"; shift ;;
+            --dir) dir="${2:-}"; shift ;;
+          esac
+          shift
+        done
+        mkdir -p "$dir"
+        case "$name" in
+          web-smoke)
+            printf 'png-bytes' > "$dir/web.png"
+            printf '{"ok":true}' > "$dir/web-report.json"
+            ;;
+          app-debug-apk) printf 'fake-apk-bytes' > "$dir/app-debug.apk" ;;
+          emulator-screenshot)
+            printf 'png-bytes' > "$dir/emulator.png"
+            printf 'logcat' > "$dir/logcat.txt"
+            ;;
+          *) printf 'bytes' > "$dir/artifact.bin" ;;
+        esac
+        ;;
+    esac
+    ;;
+esac
+exit 0

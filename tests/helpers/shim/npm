@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Test double: records npm calls, installs nothing.
+echo "npm $*" >> "${SHIM_LOG:-/dev/null}"
+exit 0

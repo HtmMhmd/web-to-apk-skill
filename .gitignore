@@ -1,0 +1,10 @@
+node_modules/
+/dist/
+/build/
+/out/
+/apk-output/
+/ci-artifacts/
+/artifacts/
+*.log
+.DS_Store
+release.keystore

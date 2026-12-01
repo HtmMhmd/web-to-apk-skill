@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Test double: records cap calls, fakes the android platform directory.
+echo "npx $*" >> "${SHIM_LOG:-/dev/null}"
+if [ "${1:-}" = "cap" ] && [ "${2:-}" = "add" ]; then
+  mkdir -p android
+  printf 'compileSdkVersion = 37\nminSdkVersion = 26\n' > android/variables.gradle
+fi
+exit 0

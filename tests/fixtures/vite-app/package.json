@@ -1,0 +1,6 @@
+{
+  "name": "vite-app",
+  "private": true,
+  "scripts": { "dev": "vite", "build": "vite build" },
+  "devDependencies": { "vite": "^7.0.0" }
+}
