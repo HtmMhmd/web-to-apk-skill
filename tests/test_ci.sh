@@ -66,8 +66,8 @@ assert_file "$tmp/shots/app-debug.apk" "ci-run: downloads the APK"
 assert_file "$tmp/shots/web.png" "ci-run: downloads the web screenshot"
 assert_file "$tmp/shots/emulator.png" "ci-run: downloads the emulator screenshot"
 
-# --- ci-run: no-wait --------------------------------------------------------
-out=$(bash "$ROOT/scripts/ci-run.sh" "$proj" --no-wait 2>&1)
+# --- ci-run: no-wait, invoked through a relative path ----------------------
+out=$(cd "$ROOT" && bash scripts/ci-run.sh "$proj" --no-wait 2>&1)
 assert_status $? 0 "ci-run: --no-wait exits 0"
 assert_contains "$out" "not waiting" "ci-run: --no-wait says so"
 

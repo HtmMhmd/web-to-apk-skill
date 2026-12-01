@@ -92,7 +92,7 @@ assert_contains "$out" "DRY:" "dry: shows the plan"
 p=$(new_project noinstall vite-app)
 mkdir -p "$p/dist"
 : > "$SHIM_LOG"
-bash "$init" --no-install "$p" com.example.ni "No Install" dist >/dev/null 2>&1
+( cd "$ROOT" && bash scripts/init-capacitor.sh --no-install "$p" com.example.ni "No Install" dist >/dev/null 2>&1 )
 assert_not_contains "$(cat "$SHIM_LOG")" "npm install" "no-install: skips install"
 assert_contains "$(cat "$SHIM_LOG")" "cap add android" "no-install: adds platform"
 

@@ -10,9 +10,9 @@
 # Env overrides: PM=npm|pnpm|yarn|bun  CAP_BIN=cap  NO_INSTALL=1  DRY_RUN=1
 set -euo pipefail
 
-usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
-}
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 
 no_install="${NO_INSTALL:-0}"
 dry_run="${DRY_RUN:-0}"
@@ -196,6 +196,6 @@ Next:
   1. Build web assets:      $pm run build
   2. Sync into the APK:     npx cap sync android
   3. Icons and splash:      npx @capacitor/assets generate --android
-  4. Build an APK locally:  $(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build-local.sh "$(pwd)"
-     or in CI:              $(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ci-build.sh "$(pwd)"
+  4. Build an APK locally:  $script_dir/build-local.sh "$(pwd)"
+     or in CI:              $script_dir/ci-build.sh "$(pwd)"
 EOF

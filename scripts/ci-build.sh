@@ -11,6 +11,8 @@
 #   -h, --help          this text
 set -euo pipefail
 
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
 usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
 
 dir="."
@@ -45,8 +47,7 @@ command -v gh >/dev/null || { echo "error: gh is not installed" >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "error: run 'gh auth login' first" >&2; exit 1; }
 git remote get-url origin >/dev/null 2>&1 || { echo "error: no git remote named origin" >&2; exit 1; }
 
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-template="$here/../templates/$workflow"
+template="$script_dir/../templates/$workflow"
 target=".github/workflows/$workflow"
 
 mkdir -p .github/workflows

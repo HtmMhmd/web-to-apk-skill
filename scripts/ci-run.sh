@@ -14,6 +14,8 @@
 #   -h, --help           this text
 set -euo pipefail
 
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
 usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
 
 dir="."
@@ -48,19 +50,10 @@ command -v gh >/dev/null || { echo "error: gh is not installed" >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "error: run 'gh auth login' first" >&2; exit 1; }
 git remote get-url origin >/dev/null 2>&1 || { echo "error: no git remote named origin" >&2; exit 1; }
 
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 mkdir -p .github/workflows
 if [ ! -f ".github/workflows/$workflow" ] || [ "$update_workflow" = "1" ]; then
-  cp "$here/../templates/$workflow" ".github/workflows/$workflow"
+  cp "$script_dir/../templates/$workflow" ".github/workflows/$workflow"
   echo "==> Added .github/workflows/$workflow"
-fi
-
-# The smoke runner is generated next to the workflow so the project does not need
-# Playwright as a dependency.
-if [ ! -f tests/ci-smoke.mjs ] && [ -f "$here/../templates/ci-smoke.mjs" ]; then
-  mkdir -p tests
-  cp "$here/../templates/ci-smoke.mjs" tests/ci-smoke.mjs
-  echo "==> Added tests/ci-smoke.mjs (generic smoke checks; edit it to drive your app)"
 fi
 
 git add -A

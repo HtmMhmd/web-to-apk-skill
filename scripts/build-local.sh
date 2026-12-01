@@ -5,6 +5,8 @@
 # Usage: build-local.sh [project-dir] [--release|--bundle|--debug]
 set -euo pipefail
 
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
 usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; }
 
 dir="."
@@ -37,7 +39,7 @@ This machine cannot build Android apps locally:
   - a Gradle build needs a JDK plus roughly 2 GB of free RAM
 
 Use the CI build instead:
-  bash $(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ci-build.sh "$dir"
+  bash "$script_dir/ci-build.sh" "$dir"
 EOF
   exit 1
 fi
