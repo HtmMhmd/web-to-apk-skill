@@ -52,6 +52,8 @@ assert 'inputs.emulator' in jobs['emulator']['if'], 'app-ci: emulator job not ga
 ci_text = open(sys.argv[2]).read()
 assert 'playwright install' in ci_text, 'app-ci: no playwright'
 assert 'android-emulator-runner' in ci_text, 'app-ci: no emulator runner'
+assert '99-kvm4all.rules' in ci_text, 'app-ci: KVM udev rule missing'
+assert 'disable-linux-hw-accel: false' in ci_text, 'app-ci: hardware acceleration not forced'
 assert 'web-smoke' in ci_text, 'app-ci: no web artifact'
 assert 'emulator-screenshot' in ci_text, 'app-ci: no emulator artifact'
 print('yaml ok')
