@@ -226,6 +226,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
+      - name: Read the application id
+        run: |
+          APP_ID=$(sed -n 's/.*applicationId "\(.*\)"/\1/p' android/app/build.gradle | head -1)
+          [ -n "$APP_ID" ] || { echo "could not read applicationId from android/app/build.gradle"; exit 1; }
+          echo "APP_ID=$APP_ID" >> "$GITHUB_ENV"
+          echo "applicationId: $APP_ID"
+
       - name: Boot emulator, install and launch the APK
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -236,13 +243,12 @@ jobs:
           disable-animations: true
           script: |
             adb install -r apk/app-debug.apk
-            APP_ID=$(sed -n 's/.*applicationId "\(.*\)"/\1/p' "$APP_DIR/android/app/build.gradle" | head -1)
             echo "launching $APP_ID"
             adb shell am start -W -n "$APP_ID/.MainActivity"
             sleep 12
             mkdir -p emulator
             adb exec-out screencap -p > emulator/emulator.png
-            adb shell pidof "$APP_ID" || { echo "app is not running"; adb logcat -d | tail -100; exit 1; }
+            adb shell pidof "$APP_ID" > /dev/null || { echo "app is not running"; adb logcat -d | grep -iE "sqlite|capacitor|chromium|fatal|AndroidRuntime" | tail -200; exit 1; }
             adb logcat -d -s Capacitor:V CapacitorConsole:V > emulator/logcat.txt || true
 
       - uses: actions/upload-artifact@v5

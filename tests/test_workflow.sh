@@ -54,6 +54,7 @@ assert 'playwright install' in ci_text, 'app-ci: no playwright'
 assert 'android-emulator-runner' in ci_text, 'app-ci: no emulator runner'
 assert '99-kvm4all.rules' in ci_text, 'app-ci: KVM udev rule missing'
 assert 'disable-linux-hw-accel: false' in ci_text, 'app-ci: hardware acceleration not forced'
+assert 'APP_ID=$APP_ID' in ci_text, 'app-ci: applicationId not exported to the emulator script'
 assert 'web-smoke' in ci_text, 'app-ci: no web artifact'
 assert 'emulator-screenshot' in ci_text, 'app-ci: no emulator artifact'
 print('yaml ok')
