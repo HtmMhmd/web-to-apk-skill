@@ -133,6 +133,13 @@ provide.
   installation of TypeScript". The scaffold writes JSON unless TypeScript is present.
 - **npm 12 blocks install scripts**: `npx cap doctor`, then
   `npm install-scripts approve <pkg> && npm rebuild`.
+- **Emulator job times out, log says "Software CPU emulation (-accel off) is not supported"**:
+  the emulator action defaults to `disable-linux-hw-accel: auto` and falls back to software
+  emulation, which current emulator builds refuse. Enable `/dev/kvm` with the udev rule (in the
+  template) and set `disable-linux-hw-accel: false`.
+- **Emulator launches `/.MainActivity`**: the action runs `script:` line by line, so a variable
+  set on one line is gone on the next. Export it through `$GITHUB_ENV` (the template reads
+  `applicationId` in its own step).
 - **Play**: needs a signed AAB, increasing `versionCode`, and a current `targetSdk`; a plain
   website wrapper is rejected for minimum functionality.
 
