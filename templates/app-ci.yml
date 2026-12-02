@@ -239,6 +239,7 @@ jobs:
           api-level: 30
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           disable-linux-hw-accel: false
           disable-animations: true
           script: |
